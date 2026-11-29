@@ -43,10 +43,8 @@
   </dependencies>
 
   <build>
-    <!-- Manteniamo la struttura attuale: nessun file da spostare. -->
-    <sourceDirectory>src</sourceDirectory>
-    <!-- I test stanno FUORI da src/ (altrimenti verrebbero compilati come codice normale). -->
-    <testSourceDirectory>test</testSourceDirectory>
+    <!-- Struttura standard di Maven: codice in src/main/java, test in src/test/java
+         (non serve indicare le cartelle, Maven e IntelliJ le riconoscono da soli). -->
 
     <!-- Gli script del DB finiscono nel classpath, cosi' l'app puo' creare il database
          al primo avvio. Solo schema e seed: i file di test usano comandi .print

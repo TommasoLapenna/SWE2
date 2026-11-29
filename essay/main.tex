@@ -1343,7 +1343,7 @@ Le ultime tre regole compaiono sotto ogni chiave perché leggono \texttt{totalWa
 \section{Testing}
 
 I test sono scritti con \textbf{JUnit 5} e gestiti con \textbf{Maven}, che scarica le librerie
-necessarie (JUnit e il driver SQLite) a partire dal \texttt{pom.xml}. Si lanciano da IntelliJ. Stanno tutti nella cartella \texttt{test/}, fuori dal codice sorgente, e i package ricalcano
+necessarie (JUnit e il driver SQLite) a partire dal \texttt{pom.xml}. Si lanciano da IntelliJ. Seguendo la struttura standard di Maven, il codice sta in \texttt{src/main/java} e i test in \texttt{src/test/java}, e i package dei test ricalcano
 i layer dell'applicazione.
 
 \begin{figure}[H]
@@ -1367,33 +1367,15 @@ Sulle regole ci siamo limitati a un caso per categoria: piattaforma, regole con 
 cardinalità. Le violazioni vengono cercate per \emph{nome} della regola
 (\texttt{SOCKET-MISMATCH}, per esempio), invece che per il testo del messaggio.
 Quanto alla tipologia, i test di unità prendono una classe e la isolano dal resto, è il caso di
-\texttt{PcBuilderTest}, \texttt{SpecificationTest} e \texttt{BuildRuleTest}. Quelli di integrazione
+\texttt{PcBuilderTest}, \texttt{SpecificationTest}, \texttt{BuildRuleTest} e dei test sulle strutture dati
+(\texttt{InvertedIndexMapTest}, \texttt{RulesRegistryTest}, \texttt{ViolationListTest}, \texttt{ViolationTest},
+\texttt{SnapshotHistoryTest}). Quelli di integrazione
 guardano invece più classi al lavoro insieme: il motore di compatibilità con le regole vere, la Facade
 \texttt{PcBuildSession}, i DAO collegati al database.
 Il dominio si testa tutto in memoria. Niente database, niente mock. La persistenza no: lì serve un
 database SQLite vero, e ogni test se ne crea uno nuovo in una cartella temporanea.
 
-\begin{table}[H]
-\centering
-\begin{tabular}{|l|l|l|}
-\hline
-\textbf{Package} & \textbf{Classi di test} & \textbf{Tipo} \\
-\hline
-\texttt{build}       & \texttt{PcBuilderTest}                                   & Unità \\
-\texttt{rule}        & \texttt{SpecificationTest}, \texttt{BuildRuleTest}       & Unità \\
-\texttt{rule}        & \texttt{CompatibilityCheckerTest}                        & Integrazione \\
-\texttt{application} & \texttt{PcBuildSessionTest}                              & Integrazione (Facade) \\
-\texttt{application} & \texttt{BuildStoreTest}                                  & Integrazione con il DB \\
-\texttt{dao.jdbc}    & \texttt{ComponentDaoContractTest} e sottoclassi, \texttt{BuildDaoTest} & Integrazione con il DB \\
-\texttt{db}          & \texttt{DatabaseInitializerTest}, \texttt{LookupTablesTest}, \texttt{EnumConstraintsTest} & Schema del DB \\
-\texttt{rule}        & \texttt{InvertedIndexMapTest}, \texttt{RulesRegistryTest}         & Unità (strutture dati) \\
-\texttt{rule}        & \texttt{ViolationListTest}, \texttt{ViolationTest}                & Unità (strutture dati) \\
-\texttt{application} & \texttt{SnapshotHistoryTest}                             & Unità (strutture dati) \\
-\hline
-\end{tabular}
-\caption{Classi di test e relativa tipologia}
-\label{tab:test-classi}
-\end{table}
+
 
 \subsection{Testing del Domain}
 
@@ -1415,7 +1397,7 @@ muta. L'ultimo test riguardante il Memento è \texttt{restoringAMementoNotCreate
 
 \subsubsection{SpecificationTest e BuildRuleTest}
 Tutte le regole con guardia si basano sull'operatore \texttt{implies}, e \texttt{SpecificationTest} ne
-controlla la tavola di verità. Il risultato è falso in un solo quando la guardia vera ej condizione falsa. Per
+controlla la tavola di verità. Il risultato è falso in un solo caso: quando la guardia è vera e la condizione è falsa. Per
 non tirare in ballo le regole reali bastano due specifiche banali (una sempre vera, l'altra sempre
 falsa).
 
@@ -1439,8 +1421,10 @@ che regge il carico ma non ha il 20\% di margine. Il risultato atteso è \texttt
 severità \texttt{WARNING} e non \texttt{ERROR}.
 
 Due test riguardano le modifiche alla build. In
+
 \texttt{violationDisappearsWhenTheIncompatibleComponentIsRemoved} si toglie il componente incompatibile e
 la violazione deve sparire.
+
 \texttt{aSecondCpuIsAddedButReportedAsAnError} documenta invece una scelta di progetto. La seconda CPU
 entra nella build (il caso d'uso \emph{Aggiungi componente} non la blocca) ma compare subito
 \texttt{TOO-MANY-CPUS}.
@@ -1548,7 +1532,7 @@ modificare dall'esterno e la vista in sola lettura resta sempre aggiornata ma no
 \texttt{getSingleComponent} con la classe sbagliata lancia \texttt{ClassCastException}, e uno snapshot non
 cambia se la build viene modificata dopo averlo creato.
 
-\subsection{Testing dell'ORM(Object-Relational Mapping)}
+\subsection{Testing dell'ORM (Object-Relational Mapping)}
 
 Per i DAO dei componenti abbiamo raccolto le verifiche comuni in una classe astratta,
 \texttt{ComponentDaoContractTest}. Dentro ci sono inserimento , ricerca per id,
@@ -1579,8 +1563,10 @@ si memorizzano. E un componente inesistente fa saltare l'intero salvataggio.
 
 Resta il package \texttt{db}, che guarda allo schema. \texttt{DatabaseInitializerTest} verifica che
 l'inizializzazione crei tutte le tabelle, che rilanciarla non cambi nulla e che le chiavi esterne siano
-attive. \texttt{LookupTablesTest} ed \texttt{EnumConstraintsTest} confrontano gli enum Java con le tabelle
-di lookup e con i vincoli \texttt{CHECK} basta un valore rinominato da una parte sola perché falliscano.
+attive. \texttt{LookupTablesTest} confronta gli enum Java con le righe delle tabelle di lookup: basta un valore
+rinominato da una parte sola perché fallisca. \texttt{EnumConstraintsTest} controlla invece che ogni colonna
+di tipo enum abbia la sua chiave esterna verso la tabella di lookup giusta, e che un valore inesistente
+(una memoria \texttt{DDR9}, per esempio) venga rifiutato dal database.
 
 \subsection{Tracciabilità tra use case e test}
 \begin{table}[H]
