@@ -300,7 +300,7 @@ Flussi alternativi & 1a. L'utente sceglie di caricare una build salvata: il sist
 \hline
 Post-condizioni & Una sessione di build attiva è disponibile. \\
 \hline
-Test & \\
+Test & \raggedright \texttt{PcBuilderTest.}\allowbreak\texttt{everyComponentTypeStartsWithAnEmptyList} \tabularnewline
 \hline
 \end{tabularx}
 \vspace{8pt}
@@ -324,7 +324,7 @@ Flussi alternativi & 4a. La cardinalità massima per quel tipo è già raggiunta
 \hline
 Post-condizioni & Il componente è nella build. Uno snapshot è salvato. Le violazioni sono aggiornate. \\
 \hline
-Test & \\
+Test & \raggedright \texttt{CompatibilityCheckerTest.}\allowbreak\texttt{differentSocketsProduceAnError}\newline \texttt{CompatibilityCheckerTest.}\allowbreak\texttt{aSecondCpuIsAddedButReportedAsAnError} (4a) \tabularnewline
 \hline
 \end{tabularx}
 \vspace{8pt}
@@ -348,7 +348,7 @@ Flussi alternativi & 3a. Il componente non è presente nella build: \texttt{remo
 \hline
 Post-condizioni & Il componente non è più nella build. Snapshot salvato. Violazioni aggiornate. \\
 \hline
-Test & \\
+Test & \raggedright \texttt{CompatibilityCheckerTest.}\allowbreak\texttt{violationDisappearsWhenTheIncompatibleComponentIsRemoved}\newline \texttt{PcBuildSessionTest.}\allowbreak\texttt{removingAComponentThatIsNotInTheBuildReturnsFalse} (3a) \tabularnewline
 \hline
 \end{tabularx}
 \vspace{8pt}
@@ -372,7 +372,7 @@ Flussi alternativi & 2a. Non esistono snapshot precedenti: il sistema disabilita
 \hline
 Post-condizioni & La build è ripristinata allo stato precedente. Le violazioni sono aggiornate. \\
 \hline
-Test & \\
+Test & \raggedright \texttt{PcBuildSessionTest.}\allowbreak\texttt{undoRemovesTheLastAddAndRedoBringsItBack}\newline \texttt{PcBuildSessionTest.}\allowbreak\texttt{violationsAreRecomputedAfterUndo}\newline \texttt{PcBuildSessionTest.}\allowbreak\texttt{undoAndRedoWithoutHistoryReturnFalse} (2a)\newline \texttt{SnapshotHistoryTest} \tabularnewline
 \hline
 \end{tabularx}
 \vspace{8pt}
@@ -396,7 +396,7 @@ Flussi alternativi & 2a. Non esistono snapshot successivi: il sistema disabilita
 \hline
 Post-condizioni & La build è ripristinata allo stato successivo. Le violazioni sono aggiornate. \\
 \hline
-Test & \\
+Test & \raggedright \texttt{PcBuildSessionTest.}\allowbreak\texttt{undoRemovesTheLastAddAndRedoBringsItBack}\newline \texttt{SnapshotHistoryTest.}\allowbreak\texttt{aNewChangeAfterAnUndoDeletesTheRedoHistory}\newline \texttt{PcBuildSessionTest.}\allowbreak\texttt{undoAndRedoWithoutHistoryReturnFalse} (2a) \tabularnewline
 \hline
 \end{tabularx}
 \vspace{8pt}
@@ -420,7 +420,7 @@ Flussi alternativi & 1a. La build è vuota: il sistema mostra gli slot vuoti per
 \hline
 Post-condizioni & L'utente ha una vista aggiornata della build corrente. \\
 \hline
-Test & \\
+Test & \raggedright \texttt{PcBuilderTest.}\allowbreak\texttt{theReadOnlyViewFollowsTheBuildButCannotChangeIt}\newline \texttt{PcBuilderTest.}\allowbreak\texttt{everyComponentTypeStartsWithAnEmptyList} (1a) \tabularnewline
 \hline
 \end{tabularx}
 \vspace{8pt}
@@ -444,7 +444,7 @@ Flussi alternativi & (nessuno) \\
 \hline
 Post-condizioni & L'utente è informato delle incompatibilità presenti nella build. \\
 \hline
-Test & \\
+Test & \raggedright \texttt{CompatibilityCheckerTest} (tutti i test)\newline \texttt{ViolationListTest}, \texttt{ViolationTest} \tabularnewline
 \hline
 \end{tabularx}
 \vspace{8pt}
@@ -468,7 +468,7 @@ Flussi alternativi & 1a. La build è vuota: il sistema mostra €0,00. \\
 \hline
 Post-condizioni & L'utente conosce la stima del prezzo della configurazione. \\
 \hline
-Test & \\
+Test & \raggedright \texttt{PcBuilderTest.}\allowbreak\texttt{totalPriceAndWattageAreTheSumOfTheComponents}\newline \texttt{PcBuilderTest.}\allowbreak\texttt{componentsOfTheSameTypeAreAllCounted}\newline \texttt{PcBuilderTest.}\allowbreak\texttt{emptyBuildHasZeroTotals} (1a) \tabularnewline
 \hline
 \end{tabularx}
 \vspace{8pt}
@@ -492,7 +492,7 @@ Flussi alternativi & 4a. I dati non sono validi (campo obbligatorio mancante): i
 \hline
 Post-condizioni & Il componente è disponibile nel catalogo per tutti gli utenti. \\
 \hline
-Test & \\
+Test & \raggedright \texttt{ComponentDaoContractTest.}\allowbreak\texttt{insertAssignsIdAndFindByIdReturnsTheSameComponent}\newline \texttt{JdbcCpuDaoTest.}\allowbreak\texttt{failedInsertLeavesNothingBehind} (4a) \tabularnewline
 \hline
 \end{tabularx}
 \vspace{8pt}
@@ -516,7 +516,7 @@ Flussi alternativi & 4a. L'operatore annulla: il sistema non esegue alcuna modif
 \hline
 Post-condizioni & Il componente non è più disponibile nel catalogo. \\
 \hline
-Test & \\
+Test & \raggedright \texttt{ComponentDaoContractTest.}\allowbreak\texttt{deleteRemovesTheComponent}\newline \texttt{ComponentDaoContractTest.}\allowbreak\texttt{componentUsedInABuildCannotBeDeleted} \tabularnewline
 \hline
 \end{tabularx}
 \vspace{8pt}
@@ -540,7 +540,7 @@ Flussi alternativi & 4a. I dati modificati non sono validi: il sistema segnala l
 \hline
 Post-condizioni & Il componente nel catalogo riflette i nuovi dati. \\
 \hline
-Test & \\
+Test & \raggedright \texttt{ComponentDaoContractTest.}\allowbreak\texttt{updateChangesFields}\newline \texttt{ComponentDaoContractTest.}\allowbreak\texttt{updateReturnsFalseWhenComponentDoesNotExist} \tabularnewline
 \hline
 \end{tabularx}
 \vspace{8pt}
@@ -564,7 +564,7 @@ Flussi alternativi & 2a. Il catalogo è vuoto: il sistema mostra «Nessun compon
 \hline
 Post-condizioni & L'operatore ha una vista aggiornata del catalogo. \\
 \hline
-Test & \\
+Test & \raggedright \texttt{ComponentDaoContractTest.}\allowbreak\texttt{findAllReturnsAllComponentsOrderedById}\newline \texttt{ComponentDaoContractTest.}\allowbreak\texttt{findByIdReturnsEmptyWhenMissing} \tabularnewline
 \hline
 \end{tabularx}
 }
@@ -1567,40 +1567,6 @@ attive. \texttt{LookupTablesTest} confronta gli enum Java con le righe delle tab
 rinominato da una parte sola perché fallisca. \texttt{EnumConstraintsTest} controlla invece che ogni colonna
 di tipo enum abbia la sua chiave esterna verso la tabella di lookup giusta, e che un valore inesistente
 (una memoria \texttt{DDR9}, per esempio) venga rifiutato dal database.
-
-\subsection{Tracciabilità tra use case e test}
-\begin{table}[H]
-\centering
-\footnotesize
-\begin{tabularx}{\textwidth}{|l|X|}
-\hline
-\textbf{Use case} & \textbf{Test} \\
-\hline
-Aggiungi componente & \texttt{CompatibilityCheckerTest.aSecondCpuIsAddedButReportedAsAnError} \\
-\hline
-Rimuovi componente  & \texttt{PcBuildSessionTest.removingAComponentThatIsNotInTheBuildReturnsFalse},
-                      \texttt{CompatibilityCheckerTest.violationDisappearsWhenTheIncompatibleComponentIsRemoved} \\
-\hline
-Annulla modifica    & \texttt{PcBuildSessionTest.undoRemovesTheLastAddAndRedoBringsItBack},
-                      \texttt{undoAndRedoWithoutHistoryReturnFalse}, \texttt{violationsAreRecomputedAfterUndo} \\
-\hline
-Ripristina modifica & \texttt{PcBuildSessionTest.undoRemovesTheLastAddAndRedoBringsItBack},
-                      \texttt{undoAndRedoWithoutHistoryReturnFalse} \\
-\hline
-Consulta violazioni & \texttt{CompatibilityCheckerTest} (tutti i test) \\
-\hline
-Visualizza prezzo   & \texttt{PcBuilderTest.totalPriceAndWattageAreTheSumOfTheComponents},
-                      \texttt{componentsOfTheSameTypeAreAllCounted} \\
-\hline
-Gestione catalogo   & \texttt{ComponentDaoContractTest} e sottoclassi (aggiunta, modifica,
-                      rimozione e consultazione dei componenti) \\
-\hline
-Annulla e ripristina (pile) & \texttt{SnapshotHistoryTest} \\
-\hline
-\end{tabularx}
-\caption{Use case e test che li verificano}
-\label{tab:test-uc}
-\end{table}
 
 \subsection{Test non implementati}
 Non tutti i casi sono stati implementati. La tabella elenca quelli che completerebbero la copertura.
