@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** Il messaggio di una regola puo' citare solo i componenti da cui la regola dipende. */
@@ -20,5 +21,22 @@ class BuildRuleTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> new BuildRule(1, "TEST", cpuOnly, Severity.ERROR, "Problema con {GPU}"));
+    }
+
+    @Test
+    void aPlaceholderThatIsNotAComponentTypeIsRejected() {
+        BuildSpecification cpuOnly = new PredicateSpecification(b -> true, Set.of(ComponentType.CPU));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new BuildRule(1, "TEST", cpuOnly, Severity.ERROR, "Problema con {PIPPO}"));
+    }
+
+    @Test
+    void aValidRuleDependsOnTheSameComponentsAsItsSpecification() {
+        BuildSpecification spec = new PredicateSpecification(b -> true, Set.of(ComponentType.CPU, ComponentType.COOLING));
+
+        BuildRule rule = new BuildRule(1, "TEST", spec, Severity.WARNING, "{CPU} e {COOLING}");
+
+        assertEquals(Set.of(ComponentType.CPU, ComponentType.COOLING), rule.involvedComponents());
     }
 }

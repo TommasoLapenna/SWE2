@@ -1,6 +1,7 @@
 package build;
 
 import main.domain.event.BuildEventType;
+import main.domain.model.BuildView;
 import main.domain.model.PcBuilder;
 import main.domain.model.attribute.ComponentType;
 import main.domain.model.attribute.FormFactor;
@@ -21,6 +22,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Totali della build e i due pattern implementati da PcBuilder: Observer e Memento. */
 class PcBuilderTest {
@@ -90,6 +92,53 @@ class PcBuilderTest {
         build.removeComponent(cpu);   // gia' rimosso: nessuna notifica
 
         assertEquals(List.of(BuildEventType.ADDED, BuildEventType.REMOVED), received);
+    }
+
+    @Test
+    void everyComponentTypeStartsWithAnEmptyList() {
+        // l'EnumMap e' pre-inizializzata nel costruttore: nessun tipo restituisce null
+        for (ComponentType type : ComponentType.values()) {
+            assertEquals(0, build.getComponentNumber(type));
+            assertTrue(build.getComponents(type).isEmpty());
+        }
+    }
+
+    @Test
+    void theListOfComponentsCannotBeModifiedFromOutside() {
+        build.addComponent(newCpu());
+
+        assertThrows(UnsupportedOperationException.class, () -> build.getComponents(ComponentType.CPU).clear());
+        assertEquals(1, build.getComponentNumber(ComponentType.CPU));
+    }
+
+    @Test
+    void theReadOnlyViewFollowsTheBuildButCannotChangeIt() {
+        BuildView view = build.view();
+
+        build.addComponent(newCpu());
+
+        assertTrue(view.hasComponent(ComponentType.CPU));   // la vista e' sempre aggiornata (Proxy)
+        assertThrows(UnsupportedOperationException.class, () -> view.components().clear());
+    }
+
+    @Test
+    void getSingleComponentWithTheWrongClassThrows() {
+        build.addComponent(newCpu());
+
+        assertThrows(ClassCastException.class, () -> build.getSingleComponent(ComponentType.CPU, Motherboard.class));
+    }
+
+    @Test
+    void aMementoIsNotAffectedByLaterChanges() {
+        build.addComponent(newCpu());
+        Memento snapshot = build.createMemento();
+
+        build.addComponent(newMotherboard());
+        build.removeComponent(newCpu());
+        build.restoreMemento(snapshot);
+
+        assertEquals(1, build.getComponentNumber(ComponentType.CPU));
+        assertEquals(0, build.getComponentNumber(ComponentType.MOTHERBOARD));
     }
 
     @Test
