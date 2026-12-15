@@ -78,7 +78,7 @@ public abstract class ComponentDao<T extends Component> {
 
     // ---- SELECT ----
 
-    private String baseSelect() {
+    protected String baseSelect() {
         return "SELECT c.id_component, c.brand, c.model, c.price, t.* "
                 + "FROM component c "
                 + "JOIN " + tableName() + " t ON t.id_component = c.id_component ";

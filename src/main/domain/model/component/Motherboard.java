@@ -5,7 +5,7 @@ import main.domain.model.attribute.*;
 public record Motherboard (
         int id, String brand, String model, double price,
         Socket socket,
-        String supportedChipset,
+        Chipset supportedChipset,
         FormFactor formFactor,
         MemoryGen supportedMemoryGen,
         //int cpuSockets,

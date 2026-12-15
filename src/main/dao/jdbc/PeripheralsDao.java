@@ -8,31 +8,28 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-/** Tabella: peripheral (il record si chiama Peripherals, la tabella peripheral). */
 public class PeripheralsDao extends ComponentDao<Peripherals> {
 
-    public PeripheralsDao(DatabaseConnection database) {
-        super(database, "peripheral", "id_peripheral", "power_draw_watts");
-    }
+    public PeripheralsDao(DatabaseConnection db) { super(db); }
 
-    public PeripheralsDao() {
-        this(DatabaseConnection.getInstance());
+    @Override protected String componentType() { return "PERIPHERAL"; }
+    @Override protected String tableName() { return "peripheral"; }
+
+    @Override
+    protected void insertChild(Connection conn, int id, Peripherals p) throws SQLException {
+        String sql = "INSERT INTO peripheral (id_component, power_draw_watts) VALUES (?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            ps.setInt(2, p.powerDrawWatts());
+            ps.executeUpdate();
+        }
     }
 
     @Override
-    protected Peripherals map(Connection connection, ResultSet rs) throws SQLException {
-        return new Peripherals(rs.getInt("id_peripheral"), rs.getString("brand"), rs.getString("model"),
-                rs.getDouble("price"), rs.getInt("power_draw_watts"));
-    }
-
-    @Override
-    protected void bind(PreparedStatement ps, Peripherals p) throws SQLException {
-        int i = bindCommon(ps, p);
-        ps.setInt(i, p.powerDrawWatts());
-    }
-
-    @Override
-    protected Peripherals withId(Peripherals p, int id) {
-        return new Peripherals(id, p.brand(), p.model(), p.price(), p.powerDrawWatts());
+    protected Peripherals mapRow(ResultSet rs) throws SQLException {
+        return new Peripherals(
+                rs.getInt("id_component"), rs.getString("brand"),
+                rs.getString("model"), rs.getDouble("price"),
+                rs.getInt("power_draw_watts"));
     }
 }

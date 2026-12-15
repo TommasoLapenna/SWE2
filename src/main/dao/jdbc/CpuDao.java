@@ -9,75 +9,48 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.Set;
 
-/** Tabelle: cpu e cpu_memory_gen (le generazioni di memoria supportate, una riga per valore). */
 public class CpuDao extends ComponentDao<Cpu> {
 
-    private static final String GENS_TABLE = "cpu_memory_gen";
+    public CpuDao(DatabaseConnection db) { super(db); }
 
-    public CpuDao(DatabaseConnection database) {
-        super(database, "cpu", "id_cpu",
-                "socket", "cores", "threads", "base_clock_ghz", "tdp_watts", "integrated_gpu", "cooler_included");
-    }
-
-    public CpuDao() {
-        this(DatabaseConnection.getInstance());
-    }
+    @Override protected String componentType() { return "CPU"; }
+    @Override protected String tableName() { return "cpu"; }
 
     @Override
-    protected Cpu map(Connection connection, ResultSet rs) throws SQLException {
-        int id = rs.getInt("id_cpu");
-        String brand = rs.getString("brand");
-        String model = rs.getString("model");
-        double price = rs.getDouble("price");
-        Socket socket = Socket.valueOf(rs.getString("socket"));
-        int cores = rs.getInt("cores");
-        int threads = rs.getInt("threads");
-        double baseClockGhz = rs.getDouble("base_clock_ghz");
-        int tdpWatts = rs.getInt("tdp_watts");
-        boolean integratedGpu = rs.getInt("integrated_gpu") == 1;
-        boolean coolerIncluded = rs.getInt("cooler_included") == 1;
-        Set<MemoryGen> memoryGens = ChildRows.loadEnums(connection, GENS_TABLE, "id_cpu", "memory_gen", id, MemoryGen.class);
-        return new Cpu(id, brand, model, price, tdpWatts, socket, cores, threads, baseClockGhz,
-                memoryGens, integratedGpu, coolerIncluded);
-    }
-
-    @Override
-    protected void bind(PreparedStatement ps, Cpu cpu) throws SQLException {
-        int i = bindCommon(ps, cpu);
-        ps.setString(i++, cpu.socket().name());
-        ps.setInt(i++, cpu.cores());
-        ps.setInt(i++, cpu.threads());
-        ps.setDouble(i++, cpu.baseClockGhz());
-        ps.setInt(i++, cpu.tdpWatts());
-        ps.setInt(i++, cpu.integratedGpu() ? 1 : 0);
-        ps.setInt(i, cpu.coolerIncluded() ? 1 : 0);
-    }
-
-    @Override
-    protected Cpu withId(Cpu cpu, int id) {
-        return new Cpu(id, cpu.brand(), cpu.model(), cpu.price(), cpu.tdpWatts(), cpu.socket(),
-                cpu.cores(), cpu.threads(), cpu.baseClockGhz(), cpu.memoryGen(),
-                cpu.integratedGpu(), cpu.coolerIncluded());
-    }
-
-    /** Minimo 1 generazione: nel database non si puo' esprimere, quindi lo garantisce il DAO. */
-    @Override
-    protected void validate(Cpu cpu) {
-        if (cpu.memoryGen() == null || cpu.memoryGen().isEmpty()) {
-            throw new IllegalArgumentException(
-                    "Una CPU deve supportare almeno una generazione di memoria: " + cpu.name());
+    protected void insertChild(Connection conn, int id, Cpu cpu) throws SQLException {
+        String sql = "INSERT INTO cpu (id_component, socket, cores, threads, base_clock_ghz, "
+                + "tdp_watts, memory_gen, integrated_gpu, cooler_included) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            ps.setString(2, cpu.socket().name());
+            ps.setInt(3, cpu.cores());
+            ps.setInt(4, cpu.threads());
+            ps.setDouble(5, cpu.baseClockGhz());
+            ps.setInt(6, cpu.tdpWatts());
+            ps.setString(7, cpu.memoryGen().name());
+            ps.setInt(8, cpu.integratedGpu() ? 1 : 0);
+            ps.setInt(9, cpu.coolerIncluded() ? 1 : 0);
+            ps.executeUpdate();
         }
     }
 
     @Override
-    protected void insertChildren(Connection connection, int id, Cpu cpu) throws SQLException {
-        ChildRows.insertEnums(connection, GENS_TABLE, "id_cpu", "memory_gen", id, cpu.memoryGen());
-    }
-
-    @Override
-    protected void deleteChildren(Connection connection, int id) throws SQLException {
-        ChildRows.deleteAll(connection, GENS_TABLE, "id_cpu", id);
+    protected Cpu mapRow(ResultSet rs) throws SQLException {
+        return new Cpu(
+                rs.getInt("id_component"),
+                rs.getString("brand"),
+                rs.getString("model"),
+                rs.getDouble("price"),
+                rs.getInt("tdp_watts"),
+                Socket.valueOf(rs.getString("socket")),
+                rs.getInt("cores"),
+                rs.getInt("threads"),
+                rs.getDouble("base_clock_ghz"),
+                MemoryGen.valueOf(rs.getString("memory_gen")),
+                rs.getInt("integrated_gpu") == 1,
+                rs.getInt("cooler_included") == 1
+        );
     }
 }

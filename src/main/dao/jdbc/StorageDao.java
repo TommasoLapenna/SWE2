@@ -10,35 +10,33 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-/** Tabella: storage. Nota: nel record il campo si chiama CapacityGb (con la C maiuscola). */
 public class StorageDao extends ComponentDao<Storage> {
 
-    public StorageDao(DatabaseConnection database) {
-        super(database, "storage", "id_storage", "storage_type", "storage_tech", "capacity_gb");
-    }
+    public StorageDao(DatabaseConnection db) { super(db); }
 
-    public StorageDao() {
-        this(DatabaseConnection.getInstance());
+    @Override protected String componentType() { return "STORAGE"; }
+    @Override protected String tableName() { return "storage"; }
+
+    @Override
+    protected void insertChild(Connection conn, int id, Storage s) throws SQLException {
+        String sql = "INSERT INTO storage (id_component, storage_type, storage_tech, capacity_gb) "
+                + "VALUES (?, ?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            ps.setString(2, s.storageType().name());
+            ps.setString(3, s.storageTech().name());
+            ps.setInt(4, s.CapacityGb());
+            ps.executeUpdate();
+        }
     }
 
     @Override
-    protected Storage map(Connection connection, ResultSet rs) throws SQLException {
-        return new Storage(rs.getInt("id_storage"), rs.getString("brand"), rs.getString("model"), rs.getDouble("price"),
+    protected Storage mapRow(ResultSet rs) throws SQLException {
+        return new Storage(
+                rs.getInt("id_component"), rs.getString("brand"),
+                rs.getString("model"), rs.getDouble("price"),
                 StorageType.valueOf(rs.getString("storage_type")),
                 StorageTech.valueOf(rs.getString("storage_tech")),
                 rs.getInt("capacity_gb"));
-    }
-
-    @Override
-    protected void bind(PreparedStatement ps, Storage storage) throws SQLException {
-        int i = bindCommon(ps, storage);
-        ps.setString(i++, storage.storageType().name());
-        ps.setString(i++, storage.storageTech().name());
-        ps.setInt(i, storage.CapacityGb());
-    }
-
-    @Override
-    protected Storage withId(Storage s, int id) {
-        return new Storage(id, s.brand(), s.model(), s.price(), s.storageType(), s.storageTech(), s.CapacityGb());
     }
 }

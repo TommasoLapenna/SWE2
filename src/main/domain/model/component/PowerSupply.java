@@ -7,7 +7,7 @@ import main.domain.model.attribute.PsuFormFactor;
 public record PowerSupply(
         int id, String brand, String model, double price,
         int wattage,
-        EfficencyRating efficencyRating,
+        EfficencyRating efficiencyRating,
         PsuFormFactor formFactor,
         int pcieConnectors
 

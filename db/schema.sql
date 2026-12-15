@@ -46,6 +46,7 @@ CREATE TABLE cpu (
                      threads         INTEGER NOT NULL,
                      base_clock_ghz  REAL NOT NULL,
                      tdp_watts       INTEGER NOT NULL,
+                     memory_gen      TEXT NOT NULL,
                      integrated_gpu  INTEGER NOT NULL,   -- booleano: 0/1
                      cooler_included INTEGER NOT NULL,   -- booleano: 0/1
                      CONSTRAINT ck_cpu_type    CHECK (component_type = 'CPU'),
@@ -57,7 +58,8 @@ CREATE TABLE cpu (
                      CONSTRAINT ck_cpu_cooler  CHECK (cooler_included IN (0, 1)),
                      FOREIGN KEY (id_component, component_type)
                          REFERENCES component (id_component, component_type) ON DELETE CASCADE,
-                     FOREIGN KEY (socket) REFERENCES socket (name)
+                     FOREIGN KEY (socket) REFERENCES socket (name),
+                     FOREIGN KEY (memory_gen) REFERENCES memory_gen (name)
 ) STRICT;
 
 CREATE TABLE gpu (
@@ -159,24 +161,31 @@ CREATE TABLE pc_case (
                          id_component         INTEGER PRIMARY KEY,
                          component_type       TEXT NOT NULL DEFAULT 'PC_CASE',
                          power_draw_watts     INTEGER NOT NULL,
+                         max_form_factor      TEXT NOT NULL,
+                         max_psu_form_factor  TEXT NOT NULL,
                          max_gpu_length_mm    INTEGER NOT NULL,
                          max_cooler_height_mm INTEGER NOT NULL,
                          expansion_slots      INTEGER NOT NULL,
                          drive_bays           INTEGER NOT NULL,
+                         max_radiator_mm      INTEGER,
                          CONSTRAINT ck_case_type       CHECK (component_type = 'PC_CASE'),
                          CONSTRAINT ck_case_power      CHECK (power_draw_watts >= 0),
                          CONSTRAINT ck_case_gpu_len    CHECK (max_gpu_length_mm > 0),
                          CONSTRAINT ck_case_cooler_h   CHECK (max_cooler_height_mm > 0),
                          CONSTRAINT ck_case_exp_slots  CHECK (expansion_slots > 0),
                          CONSTRAINT ck_case_drive_bays CHECK (drive_bays >= 0),
+                         CONSTRAINT ck_case_radiator   CHECK (max_radiator_mm IS NULL OR max_radiator_mm > 0),
                          FOREIGN KEY (id_component, component_type)
-                             REFERENCES component (id_component, component_type) ON DELETE CASCADE
+                             REFERENCES component (id_component, component_type) ON DELETE CASCADE,
+                         FOREIGN KEY (max_form_factor)     REFERENCES form_factor (name),
+                         FOREIGN KEY (max_psu_form_factor) REFERENCES psu_form_factor (name)
 ) STRICT;
 
 CREATE TABLE cooler (
                         id_component     INTEGER PRIMARY KEY,
                         component_type   TEXT NOT NULL DEFAULT 'COOLER',
                         cooler_type      TEXT NOT NULL,
+                        socket           TEXT NOT NULL,
                         max_tdp_watts    INTEGER NOT NULL,
                         height_mm        INTEGER,            -- solo AIR
                         radiator_size_mm INTEGER,            -- solo LIQUID
@@ -191,8 +200,9 @@ CREATE TABLE cooler (
                             ),
                         FOREIGN KEY (id_component, component_type)
                             REFERENCES component (id_component, component_type) ON DELETE CASCADE,
-                        FOREIGN KEY (cooler_type) REFERENCES cooler_type (name)
-) STRICT;
+                        FOREIGN KEY (cooler_type) REFERENCES cooler_type (name),
+                        FOREIGN KEY (socket) REFERENCES socket (name)
+                    ) STRICT;
 
 CREATE TABLE peripheral (
                             id_component     INTEGER PRIMARY KEY,
