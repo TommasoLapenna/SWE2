@@ -13,7 +13,7 @@ public record Cpu
                 int cores,
                 int threads,
                 double baseClockGhz,
-                Set<MemoryGen> memoryGen,
+                MemoryGen memoryGen,  //può supportare più famiglie di memorie
                 boolean integratedGpu,
                 boolean coolerIncluded
 

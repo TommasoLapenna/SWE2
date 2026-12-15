@@ -9,7 +9,7 @@ import java.util.Set;
 public record Cooler (
         int id, String brand, String model, double price, int powerDrawWatts,
         CoolerType coolingType,
-        Set<Socket> supportedSocktes,
+        Socket supportedSocktes,
         int maxTdp,
         int heightMm, // For AIR ones
         int radiatorSizeMm // For LIQUID ones, TODO checks on them
