@@ -13,8 +13,11 @@ import java.util.*;
 public class PcBuilder extends Subject<BuildEvent> implements Originator<Memento> {
     private Map<ComponentType, List<Component>> components = new EnumMap<>(ComponentType.class);
     //observers = new ArrayList<Observer<BuildEvent>>();
+    private int id;
     private String name;
 
+    public int id() { return id; }
+    public void setId(int id) { this.id = id; }
     private final BuildView view = new ReadOnlyView();
 
     public PcBuilder(String name) {

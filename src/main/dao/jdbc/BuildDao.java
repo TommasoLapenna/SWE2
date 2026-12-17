@@ -1,10 +1,7 @@
 package main.dao.jdbc;
 
-import main.dao.BuildSummary;
-import main.dao.SavedBuild;
 import db.DatabaseConnection;
-import db.PersistenceException;
-import db.SqlUtil;
+import main.domain.model.PcBuilder;
 import main.domain.model.attribute.ComponentType;
 import main.domain.model.component.Component;
 
@@ -13,228 +10,186 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.TreeMap;
 
-/**
- * Tabelle: build e build_component, con una riga per componente e la sua quantity.
- *
- * <p>Il salvataggio e' una transazione: se un componente non esiste, non resta nemmeno la build.
- * Per ricostruire i componenti si usano i DAO dei singoli tipi.
- *
- * @throws IllegalArgumentException se il nome e' vuoto o un componente non e' nel catalogo (id 0)
- * @throws db.PersistenceException  se un componente con quell'id non esiste o il database fallisce
- */
 public class BuildDao {
 
-    /** Database discriminator values for the domain component types. */
-    private static final Map<ComponentType, String> COMPONENT_TYPE_NAMES = Map.of(
-            ComponentType.CPU, "CPU",
-            ComponentType.GPU, "GPU",
-            ComponentType.RAM, "MEMORY",
-            ComponentType.STORAGE, "STORAGE",
-            ComponentType.MOTHERBOARD, "MOTHERBOARD",
-            ComponentType.POWER_SUPPLY, "POWER_SUPPLY",
-            ComponentType.CASE, "PC_CASE",
-            ComponentType.COOLING, "COOLER",
-            ComponentType.PERIPHERAL, "PERIPHERAL");
+    private final DatabaseConnection db;
+    // un DAO per ogni tipo di componente, serve per ricostruire i componenti di una build
+    private final Map<ComponentType, ComponentDao<? extends Component>> componentDaos;
 
-    private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
-    private record BuildRow(String name, LocalDateTime createdAt, Map<ComponentType, Map<Integer, Integer>> items) {
+    public BuildDao(DatabaseConnection db,
+                    Map<ComponentType, ComponentDao<? extends Component>> componentDaos) {
+        this.db = db;
+        this.componentDaos = componentDaos;
     }
 
-    private final DatabaseConnection database;
-    private final Map<ComponentType, ComponentDao<? extends Component>> daos = new EnumMap<>(ComponentType.class);
+    // ---- SAVE ----
 
-    public BuildDao(DatabaseConnection database) {
-        this.database = Objects.requireNonNull(database, "database");
-        daos.put(ComponentType.CPU, new CpuDao(database));
-        daos.put(ComponentType.GPU, new GpuDao(database));
-        daos.put(ComponentType.RAM, new MemoryDao(database));
-        daos.put(ComponentType.STORAGE, new StorageDao(database));
-        daos.put(ComponentType.MOTHERBOARD, new MotherboardDao(database));
-        daos.put(ComponentType.POWER_SUPPLY, new PowerSupplyDao(database));
-        daos.put(ComponentType.CASE, new CaseDao(database));
-        daos.put(ComponentType.COOLING, new CoolerDao(database));
-        daos.put(ComponentType.PERIPHERAL, new PeripheralsDao(database));
+    public int save(PcBuilder builder) throws SQLException {
+        try (Connection conn = db.open()) {
+            conn.setAutoCommit(false);          // inizio transazione
+            try {
+                int id = insertBuild(conn, builder.name());
+                insertComponents(conn, id, builder);
+                conn.commit();
+                builder.setId(id);              // da qui la build ha il suo id
+                return id;
+            } catch (SQLException e) {
+                conn.rollback();                // non resta una build a metà
+                throw e;
+            }
+        }
     }
 
-    public BuildDao() {
-        this(DatabaseConnection.getInstance());
+    private int insertBuild(Connection conn, String name) throws SQLException {
+        String sql = "INSERT INTO build (nome) VALUES (?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, name);
+            ps.executeUpdate();
+
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                keys.next();
+                return keys.getInt(1);
+            }
+        }
     }
 
-    /** Tipi di componente che si possono salvare in una build (deve coincidere con tutto ComponentType). */
-    public static Set<ComponentType> supportedTypes() {
-        return COMPONENT_TYPE_NAMES.keySet();
-    }
+    private void insertComponents(Connection conn, int idBuild, PcBuilder builder) throws SQLException {
+        // conto quante volte compare ogni componente: id -> quantità
+        Map<Integer, Integer> quantities = new HashMap<>();
+        for (ComponentType type : ComponentType.values()) {
+            for (Component c : builder.getComponents(type)) {
+                quantities.put(c.id(), quantities.getOrDefault(c.id(), 0) + 1);
+            }
+        }
 
-    // ------------------------------------------------------------------ operazioni
-
-    public SavedBuild save(String name, List<? extends Component> components) {
-        validate(name, components);
-        int id = database.write(connection -> {
-            try (PreparedStatement ps = connection.prepareStatement("INSERT INTO build (nome) VALUES (?)")) {
-                ps.setString(1, name.trim());
+        String sql = "INSERT INTO build_component (id_build, id_component, quantity) VALUES (?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (Map.Entry<Integer, Integer> entry : quantities.entrySet()) {
+                ps.setInt(1, idBuild);
+                ps.setInt(2, entry.getKey());
+                ps.setInt(3, entry.getValue());
                 ps.executeUpdate();
             }
-            int buildId = SqlUtil.lastInsertId(connection);
-            insertItems(connection, buildId, components);
-            return buildId;
-        }, "Salvataggio della build " + name + " fallito");
-        return findById(id).orElseThrow(() -> new PersistenceException("Build appena salvata non trovata: " + id));
-    }
-
-    public boolean update(int id, String name, List<? extends Component> components) {
-        validate(name, components);
-        return database.write(connection -> {
-            int rows;
-            try (PreparedStatement ps = connection.prepareStatement("UPDATE build SET nome = ? WHERE id_build = ?")) {
-                ps.setString(1, name.trim());
-                ps.setInt(2, id);
-                rows = ps.executeUpdate();
-            }
-            if (rows == 0) {
-                return false;
-            }
-            try (PreparedStatement ps = connection.prepareStatement(
-                    "DELETE FROM build_component WHERE id_build = ?")) {
-                ps.setInt(1, id);
-                ps.executeUpdate();
-            }
-            insertItems(connection, id, components);
-            return true;
-        }, "Aggiornamento della build " + id + " fallito");
-    }
-
-    public Optional<SavedBuild> findById(int id) {
-        Optional<BuildRow> row = database.read(connection -> readRow(connection, id),
-                "Lettura della build " + id + " fallita");
-        if (row.isEmpty()) {
-            return Optional.empty();
         }
-        List<Component> components = new ArrayList<>();
-        for (Map.Entry<ComponentType, Map<Integer, Integer>> byType : row.get().items().entrySet()) {
-            ComponentDao<? extends Component> dao = daos.get(byType.getKey());
-            for (Map.Entry<Integer, Integer> item : byType.getValue().entrySet()) {
-                Component component = dao.findById(item.getKey()).orElseThrow(() -> new PersistenceException(
-                        "Componente " + byType.getKey() + " con id " + item.getKey()
-                                + " mancante nel catalogo (build " + id + ")"));
-                for (int i = 0; i < item.getValue(); i++) {
-                    components.add(component);
+    }
+
+    // ---- UPDATE ----
+
+    public boolean update(PcBuilder builder) throws SQLException {
+        try (Connection conn = db.open()) {
+            conn.setAutoCommit(false);
+            try {
+                String sql = "UPDATE build SET nome = ? WHERE id_build = ?";
+                int rows;
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setString(1, builder.name());
+                    ps.setInt(2, builder.id());
+                    rows = ps.executeUpdate();
+                }
+                if (rows == 0) {
+                    return false;               // la build non esiste, niente da fare
+                }
+
+                // più semplice: cancello tutte le righe e le reinserisco
+                String deleteSql = "DELETE FROM build_component WHERE id_build = ?";
+                try (PreparedStatement ps = conn.prepareStatement(deleteSql)) {
+                    ps.setInt(1, builder.id());
+                    ps.executeUpdate();
+                }
+                insertComponents(conn, builder.id(), builder);
+
+                conn.commit();
+                return true;
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            }
+        }
+    }
+
+    // ---- SELECT ----
+
+    public Optional<PcBuilder> findById(int id) throws SQLException {
+        try (Connection conn = db.open()) {
+            String name = findName(conn, id);
+            if (name == null) {
+                return Optional.empty();
+            }
+
+            PcBuilder builder = new PcBuilder(name);
+            builder.setId(id);
+
+            String sql = "SELECT bc.id_component, bc.quantity, c.component_type "
+                    + "FROM build_component bc "
+                    + "JOIN component c ON c.id_component = bc.id_component "
+                    + "WHERE bc.id_build = ? "
+                    + "ORDER BY bc.id_component";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, id);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        ComponentType type = ComponentType.valueOf(rs.getString("component_type"));
+                        int idComponent = rs.getInt("id_component");
+                        int quantity = rs.getInt("quantity");
+
+                        // il DAO del tipo giusto ricostruisce il componente
+                        Component c = componentDaos.get(type).findById(idComponent).orElseThrow();
+                        for (int i = 0; i < quantity; i++) {
+                            builder.addComponent(c);
+                        }
+                    }
                 }
             }
-        }
-        return Optional.of(new SavedBuild(id, row.get().name(), row.get().createdAt(), components));
-    }
-
-    public List<BuildSummary> findAll() {
-        return database.read(connection -> {
-            List<BuildSummary> result = new ArrayList<>();
-            try (Statement statement = connection.createStatement();
-                 ResultSet rs = statement.executeQuery(
-                         "SELECT id_build, nome, data_creazione FROM build ORDER BY id_build")) {
-                while (rs.next()) {
-                    result.add(new BuildSummary(rs.getInt("id_build"), rs.getString("nome"),
-                            parse(rs.getString("data_creazione"))));
-                }
-            }
-            return List.copyOf(result);
-        }, "Lettura delle build fallita");
-    }
-
-    public boolean delete(int id) {
-        // Le righe di build_component spariscono da sole (ON DELETE CASCADE); i componenti restano.
-        return database.write(connection -> {
-            try (PreparedStatement ps = connection.prepareStatement("DELETE FROM build WHERE id_build = ?")) {
-                ps.setInt(1, id);
-                return ps.executeUpdate() > 0;
-            }
-        }, "Cancellazione della build " + id + " fallita");
-    }
-
-    // ------------------------------------------------------------------ dettagli
-
-    private static void validate(String name, List<? extends Component> components) {
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Una build deve avere un nome");
-        }
-        Objects.requireNonNull(components, "components");
-        for (Component component : components) {
-            if (component.id() <= 0) {
-                throw new IllegalArgumentException("Il componente " + component.name()
-                        + " non e' nel catalogo (id " + component.id() + "): salvarlo prima con il suo DAO");
-            }
+            return Optional.of(builder);
         }
     }
 
-    private static void insertItems(Connection connection, int buildId, List<? extends Component> components)
-            throws SQLException {
-        Map<Integer, Integer> quantities = new TreeMap<>();
-        for (Component component : components) {
-            quantities.merge(component.id(), 1, Integer::sum);
-        }
-        try (PreparedStatement ps = connection.prepareStatement(
-                "INSERT INTO build_component (id_build, id_component, quantity) VALUES (?, ?, ?)")) {
-            for (Map.Entry<Integer, Integer> item : quantities.entrySet()) {
-                ps.setInt(1, buildId);
-                ps.setInt(2, item.getKey());
-                ps.setInt(3, item.getValue());
-                ps.addBatch();
-            }
-            ps.executeBatch();
-        }
-    }
-
-    private static Optional<BuildRow> readRow(Connection connection, int id) throws SQLException {
-        String name;
-        LocalDateTime createdAt;
-        try (PreparedStatement ps = connection.prepareStatement(
-                "SELECT nome, data_creazione FROM build WHERE id_build = ?")) {
+    private String findName(Connection conn, int id) throws SQLException {
+        String sql = "SELECT nome FROM build WHERE id_build = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) {
-                    return Optional.empty();
+                if (rs.next()) {
+                    return rs.getString("nome");
                 }
-                name = rs.getString("nome");
-                createdAt = parse(rs.getString("data_creazione"));
+                return null;
             }
         }
-        Map<ComponentType, Map<Integer, Integer>> items = new EnumMap<>(ComponentType.class);
-        String sql = "SELECT c.component_type, bc.id_component, bc.quantity "
-                + "FROM build_component bc JOIN component c ON c.id_component = bc.id_component "
-                + "WHERE bc.id_build = ? ORDER BY c.component_type, bc.id_component";
-        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+    }
+
+    public List<PcBuilder> findAll() throws SQLException {
+        // prima leggo tutti gli id, poi carico ogni build
+        List<Integer> ids = new ArrayList<>();
+        String sql = "SELECT id_build FROM build ORDER BY id_build";
+        try (Connection conn = db.open();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                ids.add(rs.getInt("id_build"));
+            }
+        }
+
+        List<PcBuilder> result = new ArrayList<>();
+        for (int id : ids) {
+            result.add(findById(id).orElseThrow());
+        }
+        return result;
+    }
+
+    // ---- DELETE ----
+
+    public boolean delete(int id) throws SQLException {
+        String sql = "DELETE FROM build WHERE id_build = ?";
+        try (Connection conn = db.open();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    ComponentType type = componentTypeFromDatabase(rs.getString("component_type"));
-                    items.computeIfAbsent(type, ignored -> new TreeMap<>())
-                            .put(rs.getInt("id_component"), rs.getInt("quantity"));
-                }
-            }
+            return ps.executeUpdate() > 0;   // build_component si svuota col CASCADE
         }
-        return Optional.of(new BuildRow(name, createdAt, items));
-    }
-
-    private static ComponentType componentTypeFromDatabase(String name) {
-        return COMPONENT_TYPE_NAMES.entrySet().stream()
-                .filter(entry -> entry.getValue().equals(name))
-                .map(Map.Entry::getKey)
-                .findFirst()
-                .orElseThrow(() -> new PersistenceException("Tipo di componente sconosciuto: " + name));
-    }
-
-    private static LocalDateTime parse(String timestamp) {
-        return LocalDateTime.parse(timestamp, TIMESTAMP);
     }
 }
