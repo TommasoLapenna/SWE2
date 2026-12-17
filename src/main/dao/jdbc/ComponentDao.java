@@ -46,42 +46,6 @@ public abstract class ComponentDao<T extends Component> {
 
     // ---- INSERT ----
 
-    public T insert(T entity) {
-        Objects.requireNonNull(entity, "entity");
-        int id = db.write(connection -> {
-            int componentId = insertParent(connection, entity);
-            insertChild(connection, componentId, entity);
-            return componentId;
-        }, "Inserimento del componente " + entity.name() + " fallito");
-        return findById(id).orElseThrow(() -> new PersistenceException(
-                "Componente appena inserito non trovato: " + id));
-    }
-
-    public boolean update(T entity) {
-        Objects.requireNonNull(entity, "entity");
-        return db.write(connection -> {
-            String sql = "UPDATE component SET brand = ?, model = ?, price = ? "
-                    + "WHERE id_component = ? AND component_type = ?";
-            try (PreparedStatement ps = connection.prepareStatement(sql)) {
-                ps.setString(1, entity.brand());
-                ps.setString(2, entity.model());
-                ps.setDouble(3, entity.price());
-                ps.setInt(4, entity.id());
-                ps.setString(5, componentType());
-                if (ps.executeUpdate() == 0) {
-                    return false;
-                }
-            }
-            try (PreparedStatement ps = connection.prepareStatement(
-                    "DELETE FROM " + tableName() + " WHERE id_component = ?")) {
-                ps.setInt(1, entity.id());
-                ps.executeUpdate();
-            }
-            insertChild(connection, entity.id(), entity);
-            return true;
-        }, "Aggiornamento del componente " + entity.id() + " fallito");
-    }
-
     private int insertParent(Connection conn, T entity) throws SQLException {
         String sql = "INSERT INTO component (component_type, brand, model, price) "
                 + "VALUES (?, ?, ?, ?)";
