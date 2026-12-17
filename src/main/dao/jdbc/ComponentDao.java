@@ -3,7 +3,6 @@ package main.dao.jdbc;
 import java.util.List;
 import java.util.ArrayList;
 import db.DatabaseConnection;
-import db.PersistenceException;
 import main.domain.model.component.Component;
 
 import java.sql.Connection;
