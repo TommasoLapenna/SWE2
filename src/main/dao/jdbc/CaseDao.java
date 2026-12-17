@@ -15,7 +15,7 @@ public class CaseDao extends ComponentDao<Case> {
 
     public CaseDao(DatabaseConnection db) { super(db); }
 
-    @Override protected String componentType() { return "PC_CASE"; }
+    @Override protected String componentType() { return "CASE"; }
     @Override protected String tableName() { return "pc_case"; }
 
     @Override

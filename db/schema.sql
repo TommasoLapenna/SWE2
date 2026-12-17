@@ -84,12 +84,12 @@ CREATE TABLE gpu (
 
 CREATE TABLE memory (
                         id_component      INTEGER PRIMARY KEY,
-                        component_type    TEXT NOT NULL DEFAULT 'MEMORY',
+                        component_type    TEXT NOT NULL DEFAULT 'RAM',
                         memory_gen        TEXT NOT NULL,
                         sticks_qty        INTEGER NOT NULL,
                         stick_capacity_gb INTEGER NOT NULL,
                         frequency_mhz     INTEGER NOT NULL,
-                        CONSTRAINT ck_memory_type     CHECK (component_type = 'MEMORY'),
+                        CONSTRAINT ck_memory_type     CHECK (component_type = 'RAM'),
                         CONSTRAINT ck_memory_sticks   CHECK (sticks_qty > 0),
                         CONSTRAINT ck_memory_capacity CHECK (stick_capacity_gb > 0),
                         CONSTRAINT ck_memory_freq     CHECK (frequency_mhz > 0),
@@ -159,7 +159,7 @@ CREATE TABLE power_supply (
 
 CREATE TABLE pc_case (
                          id_component         INTEGER PRIMARY KEY,
-                         component_type       TEXT NOT NULL DEFAULT 'PC_CASE',
+                         component_type       TEXT NOT NULL DEFAULT 'CASE',
                          power_draw_watts     INTEGER NOT NULL,
                          max_form_factor      TEXT NOT NULL,
                          max_psu_form_factor  TEXT NOT NULL,
@@ -168,7 +168,7 @@ CREATE TABLE pc_case (
                          expansion_slots      INTEGER NOT NULL,
                          drive_bays           INTEGER NOT NULL,
                          max_radiator_mm      INTEGER,
-                         CONSTRAINT ck_case_type       CHECK (component_type = 'PC_CASE'),
+                         CONSTRAINT ck_case_type       CHECK (component_type = 'CASE'),
                          CONSTRAINT ck_case_power      CHECK (power_draw_watts >= 0),
                          CONSTRAINT ck_case_gpu_len    CHECK (max_gpu_length_mm > 0),
                          CONSTRAINT ck_case_cooler_h   CHECK (max_cooler_height_mm > 0),
@@ -183,13 +183,13 @@ CREATE TABLE pc_case (
 
 CREATE TABLE cooler (
                         id_component     INTEGER PRIMARY KEY,
-                        component_type   TEXT NOT NULL DEFAULT 'COOLER',
+                        component_type   TEXT NOT NULL DEFAULT 'COOLING',
                         cooler_type      TEXT NOT NULL,
                         socket           TEXT NOT NULL,
                         max_tdp_watts    INTEGER NOT NULL,
                         height_mm        INTEGER,            -- solo AIR
                         radiator_size_mm INTEGER,            -- solo LIQUID
-                        CONSTRAINT ck_cooler_type    CHECK (component_type = 'COOLER'),
+                        CONSTRAINT ck_cooler_type    CHECK (component_type = 'COOLING'),
                         CONSTRAINT ck_cooler_max_tdp CHECK (max_tdp_watts > 0),
                         CONSTRAINT ck_cooler_dimensions CHECK (
                             (cooler_type = 'AIR'    AND height_mm IS NOT NULL AND height_mm >= 0

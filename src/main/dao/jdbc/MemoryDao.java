@@ -13,7 +13,7 @@ public class MemoryDao extends ComponentDao<Memory> {
 
     public MemoryDao(DatabaseConnection db) { super(db); }
 
-    @Override protected String componentType() { return "MEMORY"; }
+    @Override protected String componentType() { return "RAM"; }
     @Override protected String tableName() { return "memory"; }
 
     @Override

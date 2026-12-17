@@ -15,7 +15,7 @@ public class CoolerDao extends ComponentDao<Cooler> {
 
     public CoolerDao(DatabaseConnection db) { super(db); }
 
-    @Override protected String componentType() { return "COOLER"; }
+    @Override protected String componentType() { return "COOLING"; }
     @Override protected String tableName() { return "cooler"; }
 
     @Override
