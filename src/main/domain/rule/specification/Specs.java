@@ -51,7 +51,7 @@ public final class Specs implements Factory {
     );
 
     public static final BuildSpecification cpuSupportsBoardMemoryGenSpecification = new PredicateSpecification(
-            b -> b.getSingleComponent(ComponentType.CPU, Cpu.class).memoryGen().contains(b.getSingleComponent(ComponentType.MOTHERBOARD, Motherboard.class).supportedMemoryGen()),
+            b -> b.getSingleComponent(ComponentType.CPU, Cpu.class).memoryGen() == b.getSingleComponent(ComponentType.MOTHERBOARD, Motherboard.class).supportedMemoryGen(),
             Set.of(ComponentType.CPU, ComponentType.MOTHERBOARD)
     );
 
@@ -61,7 +61,7 @@ public final class Specs implements Factory {
     );
 
     public static final BuildSpecification ramMatchesCpuGenSpecification = new PredicateSpecification(
-            b -> b.getComponents(ComponentType.RAM, Memory.class).stream().allMatch(r -> b.getSingleComponent(ComponentType.CPU, Cpu.class).memoryGen().contains(r.memoryGen())),
+            b -> b.getComponents(ComponentType.RAM, Memory.class).stream().allMatch(r -> b.getSingleComponent(ComponentType.CPU, Cpu.class).memoryGen() == r.memoryGen()),
             Set.of(ComponentType.RAM, ComponentType.CPU)
     );
 
@@ -94,7 +94,7 @@ public final class Specs implements Factory {
     );
 
     public static final BuildSpecification coolerSocketSupportSpecification = new PredicateSpecification(
-            b -> b.getSingleComponent(ComponentType.COOLING, Cooler.class).supportedSocktes().contains(b.getSingleComponent(ComponentType.CPU, Cpu.class).socket()),
+            b -> b.getSingleComponent(ComponentType.COOLING, Cooler.class).supportedSocktes() == b.getSingleComponent(ComponentType.CPU, Cpu.class).socket(),
             Set.of(ComponentType.CPU, ComponentType.COOLING)
     );
 
@@ -106,12 +106,12 @@ public final class Specs implements Factory {
     // ==================== Physical fit and expansion: case / motherboard / GPU / PSU / cooler ====================
 
     public static final BuildSpecification formFactorMatchSpecification = new PredicateSpecification(
-            b -> b.getSingleComponent(ComponentType.CASE, Case.class).supportedForms().contains(b.getSingleComponent(ComponentType.MOTHERBOARD, Motherboard.class).formFactor()),
+            b -> b.getSingleComponent(ComponentType.CASE, Case.class).maxFormFactor().compareTo(b.getSingleComponent(ComponentType.MOTHERBOARD, Motherboard.class).formFactor()) >= 0,
             Set.of(ComponentType.CASE, ComponentType.MOTHERBOARD)
     );
 
     public static final BuildSpecification psuFormFactorFitsCaseSpecification = new PredicateSpecification(
-            b -> b.getSingleComponent(ComponentType.CASE, Case.class).supportedPsuForms().contains(b.getSingleComponent(ComponentType.POWER_SUPPLY, PowerSupply.class).formFactor()),
+            b -> b.getSingleComponent(ComponentType.CASE, Case.class).maxSupportedPsuForms().compareTo(b.getSingleComponent(ComponentType.POWER_SUPPLY, PowerSupply.class).formFactor()) >= 0,
             Set.of(ComponentType.CASE, ComponentType.POWER_SUPPLY)
     );
 
@@ -147,7 +147,11 @@ public final class Specs implements Factory {
     );
 
     public static final BuildSpecification radiatorFitsCaseSpecification = new PredicateSpecification(
-            b -> b.getSingleComponent(ComponentType.CASE, Case.class).supportedRadiatorsMm().contains(b.getSingleComponent(ComponentType.COOLING, Cooler.class).radiatorSizeMm()),
+            b -> {
+                Integer maxRadiatorSize = b.getSingleComponent(ComponentType.CASE, Case.class).maxSupportedRadiatorsMm();
+                return maxRadiatorSize != null
+                        && maxRadiatorSize >= b.getSingleComponent(ComponentType.COOLING, Cooler.class).radiatorSizeMm();
+            },
             Set.of(ComponentType.COOLING, ComponentType.CASE)
     );
 
@@ -188,7 +192,7 @@ public final class Specs implements Factory {
 
     public static final BuildSpecification psuEfficiencyAdequateSpecification = new PredicateSpecification(
             b -> b.totalWattage() <= HIGH_LOAD_WATTS
-                    || b.getSingleComponent(ComponentType.POWER_SUPPLY, PowerSupply.class).efficencyRating().compareTo(HIGH_LOAD_MIN_EFFICIENCY) >= 0,
+                    || b.getSingleComponent(ComponentType.POWER_SUPPLY, PowerSupply.class).efficiencyRating().compareTo(HIGH_LOAD_MIN_EFFICIENCY) >= 0,
             EnumSet.allOf(ComponentType.class)
     );
 

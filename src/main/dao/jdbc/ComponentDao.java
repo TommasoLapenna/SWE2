@@ -3,6 +3,7 @@ package main.dao.jdbc;
 import java.util.List;
 import java.util.ArrayList;
 import db.DatabaseConnection;
+import db.PersistenceException;
 import main.domain.model.component.Component;
 
 import java.sql.Connection;
@@ -10,6 +11,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Objects;
 import java.util.Optional;
 
 public abstract class ComponentDao<T extends Component> {
@@ -17,7 +19,7 @@ public abstract class ComponentDao<T extends Component> {
     protected final DatabaseConnection db;
 
     protected ComponentDao(DatabaseConnection db) {
-        this.db = db;
+        this.db = Objects.requireNonNull(db, "db");
     }
 
     // ---- Cosa deve fornire ogni sottoclasse (CpuDao, PeripheralsDao, ...) ----
@@ -44,19 +46,40 @@ public abstract class ComponentDao<T extends Component> {
 
     // ---- INSERT ----
 
-    public int insert(T entity) throws SQLException {
-        try (Connection conn = db.open()) {
-            conn.setAutoCommit(false);          // inizio transazione
-            try {
-                int id = insertParent(conn, entity);  //inserimento di dati comuni in component
-                insertChild(conn, id, entity);  // stessa connessione!
-                conn.commit();                  // entrambe le INSERT riuscite
-                return id;
-            } catch (SQLException e) {
-                conn.rollback();                // annulla anche la prima INSERT
-                throw e;
+    public T insert(T entity) {
+        Objects.requireNonNull(entity, "entity");
+        int id = db.write(connection -> {
+            int componentId = insertParent(connection, entity);
+            insertChild(connection, componentId, entity);
+            return componentId;
+        }, "Inserimento del componente " + entity.name() + " fallito");
+        return findById(id).orElseThrow(() -> new PersistenceException(
+                "Componente appena inserito non trovato: " + id));
+    }
+
+    public boolean update(T entity) {
+        Objects.requireNonNull(entity, "entity");
+        return db.write(connection -> {
+            String sql = "UPDATE component SET brand = ?, model = ?, price = ? "
+                    + "WHERE id_component = ? AND component_type = ?";
+            try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                ps.setString(1, entity.brand());
+                ps.setString(2, entity.model());
+                ps.setDouble(3, entity.price());
+                ps.setInt(4, entity.id());
+                ps.setString(5, componentType());
+                if (ps.executeUpdate() == 0) {
+                    return false;
+                }
             }
-        }
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "DELETE FROM " + tableName() + " WHERE id_component = ?")) {
+                ps.setInt(1, entity.id());
+                ps.executeUpdate();
+            }
+            insertChild(connection, entity.id(), entity);
+            return true;
+        }, "Aggiornamento del componente " + entity.id() + " fallito");
     }
 
     private int insertParent(Connection conn, T entity) throws SQLException {
@@ -84,40 +107,43 @@ public abstract class ComponentDao<T extends Component> {
                 + "JOIN " + tableName() + " t ON t.id_component = c.id_component ";
     }
 
-    public Optional<T> findById(int id) throws SQLException {
-        String sql = baseSelect() + "WHERE c.id_component = ?";
-        try (Connection conn = db.open();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, id);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return Optional.of(mapRow(rs));
+    public Optional<T> findById(int id) {
+        return db.read(connection -> {
+            String sql = baseSelect() + "WHERE c.id_component = ?";
+            try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                ps.setInt(1, id);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return Optional.of(mapRow(rs));
+                    }
+                    return Optional.empty();
                 }
-                return Optional.empty();
             }
-        }
+        }, "Lettura del componente " + id + " fallita");
     }
 
-    public List<T> findAll() throws SQLException {
-        String sql = baseSelect() + "ORDER BY c.id_component";
-        List<T> result = new ArrayList<>();
-        try (Connection conn = db.open();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                result.add(mapRow(rs));
+    public List<T> findAll() {
+        return db.read(connection -> {
+            String sql = baseSelect() + "ORDER BY c.id_component";
+            List<T> result = new ArrayList<>();
+            try (PreparedStatement ps = connection.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    result.add(mapRow(rs));
+                }
             }
-        }
-        return result;
+            return List.copyOf(result);
+        }, "Lettura dei componenti " + componentType() + " fallita");
     }
 
-    public boolean delete(int id) throws SQLException {
-        String sql = "DELETE FROM component WHERE id_component = ? AND component_type = ?";
-        try (Connection conn = db.open();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, id);
-            ps.setString(2, componentType());
-            return ps.executeUpdate() > 0;
-        }
+    public boolean delete(int id) {
+        return db.write(connection -> {
+            String sql = "DELETE FROM component WHERE id_component = ? AND component_type = ?";
+            try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                ps.setInt(1, id);
+                ps.setString(2, componentType());
+                return ps.executeUpdate() > 0;
+            }
+        }, "Cancellazione del componente " + id + " fallita");
     }
 }

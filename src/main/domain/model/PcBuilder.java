@@ -42,6 +42,35 @@ public class PcBuilder extends Subject<BuildEvent> implements Originator<Memento
         return view;
     }
 
+    /** Replaces this build's name and components with an independent copy of the supplied view. */
+    public void restoreFromView(BuildView buildView) {
+        Objects.requireNonNull(buildView, "Build view must not be null");
+        String restoredName = buildView.name();
+        Map<ComponentType, List<Component>> viewComponents = Objects.requireNonNull(
+                buildView.components(), "Build view components must not be null");
+
+        Map<ComponentType, List<Component>> restoredComponents = new EnumMap<>(ComponentType.class);
+        for (ComponentType type : ComponentType.values()) {
+            restoredComponents.put(type, new ArrayList<>());
+        }
+        viewComponents.forEach((type, list) -> {
+            Objects.requireNonNull(type, "Component type must not be null");
+            Objects.requireNonNull(list, "Component list must not be null");
+            List<Component> destination = restoredComponents.get(type);
+            for (Component component : list) {
+                Objects.requireNonNull(component, "Component must not be null");
+                if (component.type() != type) {
+                    throw new IllegalArgumentException("Component type does not match its map key: " + type);
+                }
+                destination.add(component);
+            }
+        });
+
+        name = restoredName;
+        components = restoredComponents;
+        notify(new BuildEvent(BuildEventType.RESTORED, null));
+    }
+
     public void addComponent(Component c) {
         Objects.requireNonNull(c, "Component must not be null");
         components.get(c.type()).add(c);

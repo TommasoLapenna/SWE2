@@ -1,5 +1,109 @@
 # Changes
 
+# Session 2026-12-17 — Main / DB / DAO check, restore from view, checkout
+
+Verification: `src/main` compiles with Java 25 (+ `sqlite-jdbc` on the classpath) and `main.Main`
+runs to the end (final build: 442 W, 2096.0 €, no violations, checkout succeeds). The JDBC DAOs
+and the database initializer were exercised on a throw-away SQLite file through the existing
+JUnit classes (163/163 passing, run without Maven because `mvn` is not installed); no existing
+`.db` file was touched.
+
+## A. Compilation errors after the "single attribute instead of Set" refactoring
+Commit `c58bd19` changed `Cpu`, `Case`, `Cooler`, `Motherboard` from `Set<...>` fields to single
+values, but the callers were not updated, so `src/main` did not compile.
+
+| File | Before | After |
+|---|---|---|
+| `Main.java` (catalogue) | `new Cpu(..., Set.of(MemoryGen.DDR5), ...)` | `new Cpu(..., MemoryGen.DDR5, ...)` |
+| `Main.java` | `new Motherboard(..., Chipset.B850.name(), ...)` | `new Motherboard(..., Chipset.B850, ...)` (the field is now the enum) |
+| `Main.java` | `new Case(..., Set.of(FormFactor.MINI_ITX), Set.of(SFX, SFX_L), ..., Set.of(240, 280))` | `new Case(..., FormFactor.MINI_ITX, PsuFormFactor.SFX_L, ..., 280)` — the value is now the **largest** supported size |
+| `Main.java` | `new Cooler(..., Set.of(Socket.AM5, Socket.LGA1700), ...)` | `new Cooler(..., Socket.AM5, ...)` |
+| `Main.java` | `import java.util.Set;` | removed (unused) |
+
+## B. `Specs`: rules rewritten for the new single-valued attributes
+`src/main/domain/rule/specification/Specs.java` — the predicates still called `.contains(...)`
+on fields that are no longer collections:
+
+- `cpuSupportsBoardMemoryGenSpecification`, `ramMatchesCpuGenSpecification`,
+  `coolerSocketSupportSpecification`: `set.contains(x)` → `value == x` (enum equality).
+- `formFactorMatchSpecification`: `supportedForms().contains(board)` →
+  `maxFormFactor().compareTo(board) >= 0`. The enum order is `MINI_ITX < MICRO_ATX < ATX < E_ATX`,
+  so an ATX case also accepts mATX/ITX boards (same behaviour as before with the sets).
+- `psuFormFactorFitsCaseSpecification`: same idea with `maxSupportedPsuForms()` (`SFX < SFX_L < ATX`).
+- `radiatorFitsCaseSpecification`: `supportedRadiatorsMm().contains(r)` →
+  `maxSupportedRadiatorsMm() != null && maxSupportedRadiatorsMm() >= r` (the field is a nullable
+  `Integer`: a case without radiator support no longer throws a `NullPointerException`).
+- `psuEfficiencyAdequateSpecification`: `efficencyRating()` → `efficiencyRating()` (renamed accessor).
+
+## C. Database and DAOs
+- **`db/seed_lookups.sql` restored.** It was deleted in commit `7dfa9ef`, but
+  `DatabaseInitializer` still runs `/db/schema.sql` **and** `/db/seed_lookups.sql`, so creating
+  the database failed with "Script non trovato". The file inserts the values of the lookup tables
+  (`component_type`, `socket`, `memory_gen`, `form_factor`, ...), aligned with the Java enums.
+- **`CoolerDao.insertChild`**: the `INSERT` had 6 `?` but listed only 5 columns (`socket` was
+  missing) and the parameters were shifted (index 4 was set twice, 6 never). Now the column list
+  contains `socket` and the indexes are `5` (height) / `6` (radiator). Before, every cooler insert failed.
+- **`ComponentDao`** (base class of all component DAOs):
+  - `insert`, `findById`, `findAll`, `delete` now go through `DatabaseConnection.write/read`,
+    so every write is a transaction with rollback (the parent row in `component` and the child
+    row are inserted together or not at all), and `SQLException` is wrapped in `PersistenceException`
+    instead of being thrown at every caller.
+  - `insert` returns the saved entity (re-read from the database, with its generated id) instead of a bare `int`.
+  - new `update(T)`: updates `component` (brand, model, price) and rewrites the child row, in one transaction.
+  - `findAll` returns an unmodifiable list; the constructor rejects a `null` connection.
+- **`BuildDao`**: commit `7dfa9ef` replaced the 9 bridge tables (`build_cpu`, `build_gpu`, ...)
+  with one table `build_component(id_build, id_component, quantity)`, but `BuildDao` still wrote
+  to the old tables, so saving a build failed. Now:
+  - `save/update` group the components by id (same part twice → `quantity = 2`) and write them into `build_component`;
+  - `update` deletes the old `build_component` rows of the build before re-inserting them;
+  - `findById` reads `build_component JOIN component` and maps `component.component_type`
+    (`MEMORY`, `PC_CASE`, `COOLER`, ...) back to `ComponentType` (`RAM`, `CASE`, `COOLING`, ...);
+  - deleting a build still removes its rows by `ON DELETE CASCADE`, the components stay in the catalogue.
+
+## D. `PcBuilder.restoreFromView(BuildView)` (new)
+`src/main/domain/model/PcBuilder.java` — the counterpart of `view()`: it loads name and
+components of any `BuildView` into the builder.
+- It validates everything **before** touching the builder (null view/list/component, component
+  stored under the wrong type → exception, the builder is left unchanged).
+- It builds new `ArrayList`s for every `ComponentType` (so `getComponents` never returns `null`)
+  and copies the components: the builder never shares lists with the view. This also works when
+  the view is the builder's own `view()`, because the copy is made before the state is replaced.
+- Duplicates are kept (two identical RAM kits stay two).
+- It sends **one** `RESTORED` event, so `CompatibilityChecker` re-evaluates all rules once.
+
+## E. Checkout (new), based only on `BuildView`
+- `src/main/application/Checkout.java` — it now depends on a `BuildView` instead of `PcBuilder`,
+  so it cannot modify the build. `checkout(List<Violation>)`:
+  - throws `IllegalStateException` if any violation has severity `ERROR`;
+  - otherwise freezes the (live) view into an `Order`, keeping the `WARNING`s that were accepted.
+- `src/main/application/Order.java` (new) — immutable `record` that **implements `BuildView`**:
+  name, deep-copied component map (all types present, unmodifiable lists), accepted warnings,
+  `placedAt` timestamp; totals are computed from the frozen components. Being a `BuildView` it can be:
+  printed with `BuildPrinter.render(order)`, saved with `BuildStore.save(order)`, or loaded back
+  into a builder with `PcBuilder.restoreFromView(order)` — no conversion code needed.
+- `src/main/application/PcBuildSession.java` — the commented-out `checkout` field is now active
+  (`new Checkout(build.view())`), and the new `Optional<Order> checkout()` returns
+  `Optional.empty()` when `canCheckout()` is false.
+- `src/main/Main.java` — new step 13: checks out, prints the order, then removes the monitor from
+  the session to show that the order does not change (order: 1 peripheral, session: 0).
+
+## F. Tests
+Test sources were only aligned to the new constructors / schema (`Set.of(...)` → single values,
+22 tables instead of 33, `build_component`, new `ComponentDao` return types) and `PcBuilderTest`
+got tests for `restoreFromView`. They are still to be reviewed by you, as you said.
+
+## G. Still open (not changed)
+- `PcBuildSession.canCheckout()` still prints `v.message()` (the raw template with `{CPU}`) and,
+  because `noneMatch` stops at the first `ERROR`, it can skip warnings. The fix described in
+  change 2 below is **not** in the current code (it seems to have been lost); `getMessage()` should be used.
+- The "main.main.build" text (change 1 below) is back in `Main.java` (steps 1 and final),
+  `BuildView.java` and `PcBuilder.java` comments.
+- `restoreMemento` restores components but not the name (fine for undo/redo, as the name never changes in a session).
+
+---
+
+# Session 2026-11-16 — code/essay review
+
 Every change made during the code/essay review (2026-11-16).
 Verification: `src/main` compiles with Java 25 and `Main` runs. Its output is identical to
 before except for the two step titles fixed in change 1. `essay/main.tex` compiles with pdflatex

@@ -45,9 +45,9 @@
   <build>
     <!-- Manteniamo la struttura attuale: nessun file da spostare. -->
     <sourceDirectory>src</sourceDirectory>
-    <!-- I test stanno in src/test: sono esclusi dalla compilazione del codice (vedi maven-compiler-plugin)
-         e compilati solo come test. -->
-    <testSourceDirectory>src/test</testSourceDirectory>
+    <!-- I test stanno in test/, fuori da src: se fossero dentro src IntelliJ li compilerebbe
+         come codice dell'applicazione (dove JUnit non c'e'). -->
+    <testSourceDirectory>test</testSourceDirectory>
 
     <!-- Gli script del DB finiscono nel classpath, cosi' l'app puo' creare il database
          al primo avvio. Solo schema e seed: i file di test usano comandi .print
@@ -64,17 +64,10 @@
     </resources>
 
     <plugins>
-      <!-- src/test e' dentro src: senza questa esclusione i test verrebbero compilati come codice
-           dell'applicazione (dove JUnit non c'e') -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
         <version>3.13.0</version>
-        <configuration>
-          <excludes>
-            <exclude>test/**</exclude>
-          </excludes>
-        </configuration>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

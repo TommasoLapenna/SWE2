@@ -26,8 +26,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * Tabelle: build e una tabella ponte per ogni tipo di componente (build_cpu, build_gpu, ...),
- * ciascuna con (id_build, id del componente, quantity).
+ * Tabelle: build e build_component, con una riga per componente e la sua quantity.
  *
  * <p>Il salvataggio e' una transazione: se un componente non esiste, non resta nemmeno la build.
  * Per ricostruire i componenti si usano i DAO dei singoli tipi.
@@ -37,23 +36,17 @@ import java.util.TreeMap;
  */
 public class BuildDao {
 
-    private record Link(String table, String idColumn) {
-    }
-
-    /** Per ogni tipo di componente: tabella ponte delle build e colonna verso il componente. */
-    private static final Map<ComponentType, Link> LINKS = new EnumMap<>(ComponentType.class);
-
-    static {
-        LINKS.put(ComponentType.CPU, new Link("build_cpu", "id_cpu"));
-        LINKS.put(ComponentType.GPU, new Link("build_gpu", "id_gpu"));
-        LINKS.put(ComponentType.RAM, new Link("build_memory", "id_memory"));
-        LINKS.put(ComponentType.STORAGE, new Link("build_storage", "id_storage"));
-        LINKS.put(ComponentType.MOTHERBOARD, new Link("build_motherboard", "id_motherboard"));
-        LINKS.put(ComponentType.POWER_SUPPLY, new Link("build_power_supply", "id_power_supply"));
-        LINKS.put(ComponentType.CASE, new Link("build_pc_case", "id_pc_case"));
-        LINKS.put(ComponentType.COOLING, new Link("build_cooler", "id_cooler"));
-        LINKS.put(ComponentType.PERIPHERAL, new Link("build_peripheral", "id_peripheral"));
-    }
+    /** Database discriminator values for the domain component types. */
+    private static final Map<ComponentType, String> COMPONENT_TYPE_NAMES = Map.of(
+            ComponentType.CPU, "CPU",
+            ComponentType.GPU, "GPU",
+            ComponentType.RAM, "MEMORY",
+            ComponentType.STORAGE, "STORAGE",
+            ComponentType.MOTHERBOARD, "MOTHERBOARD",
+            ComponentType.POWER_SUPPLY, "POWER_SUPPLY",
+            ComponentType.CASE, "PC_CASE",
+            ComponentType.COOLING, "COOLER",
+            ComponentType.PERIPHERAL, "PERIPHERAL");
 
     private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -82,7 +75,7 @@ public class BuildDao {
 
     /** Tipi di componente che si possono salvare in una build (deve coincidere con tutto ComponentType). */
     public static Set<ComponentType> supportedTypes() {
-        return Collections.unmodifiableSet(LINKS.keySet());
+        return COMPONENT_TYPE_NAMES.keySet();
     }
 
     // ------------------------------------------------------------------ operazioni
@@ -113,8 +106,10 @@ public class BuildDao {
             if (rows == 0) {
                 return false;
             }
-            for (Link link : LINKS.values()) {
-                ChildRows.deleteAll(connection, link.table(), "id_build", id);
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "DELETE FROM build_component WHERE id_build = ?")) {
+                ps.setInt(1, id);
+                ps.executeUpdate();
             }
             insertItems(connection, id, components);
             return true;
@@ -158,7 +153,7 @@ public class BuildDao {
     }
 
     public boolean delete(int id) {
-        // le righe dei ponti spariscono da sole (ON DELETE CASCADE); i componenti restano
+        // Le righe di build_component spariscono da sole (ON DELETE CASCADE); i componenti restano.
         return database.write(connection -> {
             try (PreparedStatement ps = connection.prepareStatement("DELETE FROM build WHERE id_build = ?")) {
                 ps.setInt(1, id);
@@ -182,29 +177,21 @@ public class BuildDao {
         }
     }
 
-    /** Un elemento per ogni esemplare -> per tipo, per id, la quantita'. */
-    private static Map<ComponentType, Map<Integer, Integer>> countByType(List<? extends Component> components) {
-        Map<ComponentType, Map<Integer, Integer>> result = new EnumMap<>(ComponentType.class);
-        for (Component component : components) {
-            result.computeIfAbsent(component.type(), t -> new TreeMap<>()).merge(component.id(), 1, Integer::sum);
-        }
-        return result;
-    }
-
     private static void insertItems(Connection connection, int buildId, List<? extends Component> components)
             throws SQLException {
-        for (Map.Entry<ComponentType, Map<Integer, Integer>> byType : countByType(components).entrySet()) {
-            Link link = LINKS.get(byType.getKey());
-            try (PreparedStatement ps = connection.prepareStatement("INSERT INTO " + link.table()
-                    + " (id_build, " + link.idColumn() + ", quantity) VALUES (?, ?, ?)")) {
-                for (Map.Entry<Integer, Integer> item : byType.getValue().entrySet()) {
-                    ps.setInt(1, buildId);
-                    ps.setInt(2, item.getKey());
-                    ps.setInt(3, item.getValue());
-                    ps.addBatch();
-                }
-                ps.executeBatch();
+        Map<Integer, Integer> quantities = new TreeMap<>();
+        for (Component component : components) {
+            quantities.merge(component.id(), 1, Integer::sum);
+        }
+        try (PreparedStatement ps = connection.prepareStatement(
+                "INSERT INTO build_component (id_build, id_component, quantity) VALUES (?, ?, ?)")) {
+            for (Map.Entry<Integer, Integer> item : quantities.entrySet()) {
+                ps.setInt(1, buildId);
+                ps.setInt(2, item.getKey());
+                ps.setInt(3, item.getValue());
+                ps.addBatch();
             }
+            ps.executeBatch();
         }
     }
 
@@ -223,20 +210,28 @@ public class BuildDao {
             }
         }
         Map<ComponentType, Map<Integer, Integer>> items = new EnumMap<>(ComponentType.class);
-        for (Map.Entry<ComponentType, Link> entry : LINKS.entrySet()) {
-            Link link = entry.getValue();
-            try (PreparedStatement ps = connection.prepareStatement("SELECT " + link.idColumn()
-                    + ", quantity FROM " + link.table() + " WHERE id_build = ? ORDER BY " + link.idColumn())) {
-                ps.setInt(1, id);
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        items.computeIfAbsent(entry.getKey(), t -> new TreeMap<>())
-                                .put(rs.getInt(1), rs.getInt(2));
-                    }
+        String sql = "SELECT c.component_type, bc.id_component, bc.quantity "
+                + "FROM build_component bc JOIN component c ON c.id_component = bc.id_component "
+                + "WHERE bc.id_build = ? ORDER BY c.component_type, bc.id_component";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    ComponentType type = componentTypeFromDatabase(rs.getString("component_type"));
+                    items.computeIfAbsent(type, ignored -> new TreeMap<>())
+                            .put(rs.getInt("id_component"), rs.getInt("quantity"));
                 }
             }
         }
         return Optional.of(new BuildRow(name, createdAt, items));
+    }
+
+    private static ComponentType componentTypeFromDatabase(String name) {
+        return COMPONENT_TYPE_NAMES.entrySet().stream()
+                .filter(entry -> entry.getValue().equals(name))
+                .map(Map.Entry::getKey)
+                .findFirst()
+                .orElseThrow(() -> new PersistenceException("Tipo di componente sconosciuto: " + name));
     }
 
     private static LocalDateTime parse(String timestamp) {

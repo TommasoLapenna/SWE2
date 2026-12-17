@@ -1,5 +1,7 @@
 package main;
 
+import main.application.BuildPrinter;
+import main.application.Order;
 import main.application.PcBuildSession;
 import main.domain.rule.Severity;
 import main.domain.rule.Violation;
@@ -8,26 +10,26 @@ import main.domain.model.component.*;
 
 import java.util.EnumMap;
 import java.util.Map;
-import java.util.Set;
+import java.util.Optional;
 
 public class Main {
     void main() {
         PcBuildSession session = new PcBuildSession("Gaming rig");
 
         // ---------------------------------------------------------------- catalogue
-        Component ryzen = new Cpu(1, "AMD", "Ryzen 7 7700X", 299.0, 105, Socket.AM5, 8, 16, 4.5, Set.of(MemoryGen.DDR5), true, false);
-        Component b850 = new Motherboard(2, "ASUS", "TUF GAMING B850-PLUS", 239.0, Socket.AM5, Chipset.B850.name(), FormFactor.ATX, MemoryGen.DDR5, 4, 192, 8000, 2, 3, 4);
+        Component ryzen = new Cpu(1, "AMD", "Ryzen 7 7700X", 299.0, 105, Socket.AM5, 8, 16, 4.5, MemoryGen.DDR5, true, false);
+        Component b850 = new Motherboard(2, "ASUS", "TUF GAMING B850-PLUS", 239.0, Socket.AM5, Chipset.B850, FormFactor.ATX, MemoryGen.DDR5, 4, 192, 8000, 2, 3, 4);
         Component ddr5 = new Memory(3, "Corsair", "Vengeance DDR5-6000 2x16GB", 109.0, MemoryGen.DDR5, 2, 16, 6000);
         Component ddr4 = new Memory(4, "Kingston", "Fury DDR4-3200 2x8GB", 49.0, MemoryGen.DDR4, 2, 8, 3200);
         Component nvme = new Storage(5, "Samsung", "990 Pro 1TB", 99.0, StorageType.SSD, StorageTech.M2_NVME, 1000);
         Component hdd = new Storage(6, "Seagate", "Barracuda 2TB", 55.0, StorageType.HDD, StorageTech.SATA, 2000);
-        Component itxCase = new Case(7, "Cooler Master", "NR200P", 99.0, 5, Set.of(FormFactor.MINI_ITX), Set.of(PsuFormFactor.SFX, PsuFormFactor.SFX_L), 330, 155, 2, 2, Set.of(240, 280));
-        Component atxCase = new Case(8, "Fractal Design", "Meshify 2 Compact", 129.0, 6, Set.of(FormFactor.MICRO_ATX, FormFactor.ATX), Set.of(PsuFormFactor.ATX), 330, 169, 7, 4, Set.of(240, 280, 360));
+        Component itxCase = new Case(7, "Cooler Master", "NR200P", 99.0, 5, FormFactor.MINI_ITX, PsuFormFactor.SFX_L, 330, 155, 2, 2, 280);
+        Component atxCase = new Case(8, "Fractal Design", "Meshify 2 Compact", 129.0, 6, FormFactor.ATX, PsuFormFactor.ATX, 330, 169, 7, 4, 360);
         Component rtx4090 = new Gpu(9, "ASUS", "RTX 4090 TUF", 1799.0, 450, 24, 348, 3.65, 850, 3);
         Component rtx4070 = new Gpu(10, "Gigabyte", "RTX 4070 Super WindForce", 619.0, 220, 12, 261, 2.5, 650, 1);
         Component psu550 = new PowerSupply(11, "Corsair", "CX550", 69.0, 550, EfficencyRating.BRONZE, PsuFormFactor.ATX, 2);
         Component psu750 = new PowerSupply(12, "Corsair", "RM750e", 109.0, 750, EfficencyRating.GOLD, PsuFormFactor.ATX, 4);
-        Component noctua = new Cooler(13, "Noctua", "NH-D15", 109.0, 5, CoolerType.AIR, Set.of(Socket.AM5, Socket.LGA1700), 250, 165, 0);
+        Component noctua = new Cooler(13, "Noctua", "NH-D15", 109.0, 5, CoolerType.AIR, Socket.AM5, 250, 165, 0);
         Component monitor = new Peripherals(14, "LG", "UltraGear 27GP850", 329.0, 40);
 
         // ---------------------------------------------------------------- 1. start: only completeness rules can fire
@@ -102,6 +104,18 @@ public class Main {
         step("Final main.main.build");
         session.print();
         summary(session);
+
+        step("13. Checkout: the build is frozen into an Order (an immutable BuildView)");
+        Optional<Order> order = session.checkout();
+        if (order.isPresent()) {
+            System.out.print(BuildPrinter.render(order.get()));
+            System.out.println("Order placed at " + order.get().placedAt() + " with " + order.get().warnings().size() + " accepted warning(s)");
+            session.remove(monitor);
+            System.out.println("Monitor removed from the session: order still has " + order.get().getComponentNumber(ComponentType.PERIPHERAL)
+                    + " peripheral(s), session has " + session.getBuild().getComponentNumber(ComponentType.PERIPHERAL));
+        } else {
+            System.out.println("Checkout refused: the build still has errors");
+        }
     }
 
     private static void step(String title) {

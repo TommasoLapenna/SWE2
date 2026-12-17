@@ -20,7 +20,7 @@ public class CoolerDao extends ComponentDao<Cooler> {
 
     @Override
     protected void insertChild(Connection conn, int id, Cooler c) throws SQLException {
-        String sql = "INSERT INTO cooler (id_component, cooler_type, max_tdp_watts, "
+        String sql = "INSERT INTO cooler (id_component, cooler_type, socket, max_tdp_watts, "
                 + "height_mm, radiator_size_mm) VALUES (?, ?, ?, ?, ?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
@@ -28,11 +28,11 @@ public class CoolerDao extends ComponentDao<Cooler> {
             ps.setString(3, c.supportedSocktes().name());
             ps.setInt(4, c.maxTdp());
             if (c.coolingType() == CoolerType.AIR) {
-                ps.setInt(4, c.heightMm());
-                ps.setNull(5, Types.INTEGER);
+                ps.setInt(5, c.heightMm());
+                ps.setNull(6, Types.INTEGER);
             } else {
-                ps.setNull(4, Types.INTEGER);
-                ps.setInt(5, c.radiatorSizeMm());
+                ps.setNull(5, Types.INTEGER);
+                ps.setInt(6, c.radiatorSizeMm());
             }
             ps.executeUpdate();
         }
