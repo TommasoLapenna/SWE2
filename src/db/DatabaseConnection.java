@@ -38,11 +38,6 @@ public final class DatabaseConnection {
         return instance;
     }
 
-    // da rimuovere se non serve un DB separato per i test JUnit
-    public static DatabaseConnection forFile(Path file) {
-        return new DatabaseConnection(file);
-    }
-
     public Path file() {
         return file;
     }
