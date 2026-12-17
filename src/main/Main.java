@@ -1,7 +1,6 @@
 package main;
 
 import main.application.BuildPrinter;
-import main.application.Order;
 import main.application.PcBuildSession;
 import main.domain.rule.Severity;
 import main.domain.rule.Violation;
@@ -105,17 +104,6 @@ public class Main {
         session.print();
         summary(session);
 
-        step("13. Checkout: the build is frozen into an Order (an immutable BuildView)");
-        Optional<Order> order = session.checkout();
-        if (order.isPresent()) {
-            System.out.print(BuildPrinter.render(order.get()));
-            System.out.println("Order placed at " + order.get().placedAt() + " with " + order.get().warnings().size() + " accepted warning(s)");
-            session.remove(monitor);
-            System.out.println("Monitor removed from the session: order still has " + order.get().getComponentNumber(ComponentType.PERIPHERAL)
-                    + " peripheral(s), session has " + session.getBuild().getComponentNumber(ComponentType.PERIPHERAL));
-        } else {
-            System.out.println("Checkout refused: the build still has errors");
-        }
     }
 
     private static void step(String title) {

@@ -15,11 +15,9 @@ public class PcBuildSession implements Facade {
     private final PcBuilder build;
     private final CompatibilityChecker checker;
     private final SnapshotHistory history;
-    private final Checkout checkout;
 
     public PcBuildSession(String name) {
         build = new PcBuilder(name);
-        checkout = new Checkout(build.view());
         checker = new CompatibilityChecker(build, DefaultRules.create());
         history = new SnapshotHistory(build::createMemento);
     }
@@ -65,11 +63,8 @@ public class PcBuildSession implements Facade {
                .noneMatch(v -> v.severity() == Severity.ERROR);
     }
 
-    // Freezes the build into an immutable Order, empty if an ERROR violation blocks the checkout
-    public Optional<Order> checkout() {
-        if (!canCheckout())
-            return Optional.empty();
-        return Optional.of(checkout.checkout(getViolations()));
+    public void restoreView(BuildView view) {
+        build.restoreFromView(view);
     }
 
     //READ ONLY VERSION OF PCBUILDER
